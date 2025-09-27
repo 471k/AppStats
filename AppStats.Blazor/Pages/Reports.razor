@@ -1,0 +1,212 @@
+﻿@page "/reports"
+@attribute [Authorize]
+@using Blazored.LocalStorage
+@using Blazorise.Charts
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@inject HttpClient Http
+@inject ILocalStorageService LocalStorage
+@* 
+<AuthorizeView>
+    <Authorized> *@
+<h3>Raporte</h3>
+
+<div class="row mb-3">
+    <div class="col-md-3">
+        <label>Rajoni</label>
+        <InputSelect class="form-select" @bind-Value="filter.Rajoni">
+            <option value="">all</option>
+            <option>Europe</option>
+            <option>Asia</option>
+            <option>America</option>
+        </InputSelect>
+    </div>
+    <div class="col-md-3">
+        <label>Lloji i Pajisjes</label>
+        <InputSelect class="form-select" @bind-Value="filter.LlojiPajisjes">
+            <option value="">all</option>
+            <option>PC</option>
+            <option>Mobile</option>
+            <option>Tablet</option>
+        </InputSelect>
+    </div>
+    <div class="col-md-3">
+        <label>Aplikacioni</label>
+        <InputText class="form-control" @bind-Value="filter.Aplikacioni" />
+    </div>
+    <div class="col-md-3">
+        <label>Data Prej</label>
+        <InputDate class="form-control" @bind-Value="filter.StartDate" />
+        <label>Data Deri</label>
+        <InputDate class="form-control" @bind-Value="filter.EndDate" />
+    </div>
+</div>
+
+<button class="btn btn-primary mb-3" @onclick="LoadReports">Filtroni</button>
+
+@if (actionStats != null && actionStats.Any())
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                @if (isAdmin)
+                {
+                    <th>User</th>
+                }
+                <th>Device</th>
+                <th>Region</th>
+                <th>Application</th>
+                <th>Date/Time</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var a in actionStats)
+            {
+                <tr>
+                    @if (isAdmin)
+                    {
+                        <td>@a.UserName</td>
+                    }
+                    <td>@a.LlojiPajisjes</td>
+                    <td>@a.Rajoni</td>
+                    <td>@a.Aplikacioni</td>
+                    <td>@a.DataOra</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+
+    <hr />
+    <h5>Bar Chart - Numri i veprimeve sipas Llojit të Pajisjes</h5>
+    <BarChart TItem="int" @ref="barChartDevice" />
+
+    <h5>Pie Chart - Përqindja e Veprimeve sipas Rajoneve</h5>
+    <PieChart TItem="double" @ref="pieChartRegion" />
+}
+else
+{
+    <p>Ende nuk ka statistika për këtë filter.</p>
+}
+
+@* </Authorized>
+    <NotAuthorized>
+        <p>duhet te jeni te identifikuar per te pare kte faqe.</p>
+    </NotAuthorized>
+</AuthorizeView> *@
+@code {
+    private bool isAdmin;
+
+    private List<ActionStatModel> actionStats = new();
+    private FilterModel filter = new();
+
+    // Chart references
+    private BarChart<int> barChartDevice;
+    private PieChart<double> pieChartRegion;
+
+
+
+    private bool chartsNeedUpdate;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (chartsNeedUpdate)
+        {
+            chartsNeedUpdate = false;
+            await UpdateCharts();
+        }
+    }
+
+
+    private async Task LoadReports()
+    {
+        var token = await LocalStorage.GetItemAsync<string>("authToken");
+
+        if (!string.IsNullOrEmpty(token))
+        {
+            var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+            var jwt = handler.ReadJwtToken(token);
+            //isAdmin = jwt.Claims.Any(c => c.Type == "role" && c.Value == "Admin");
+            isAdmin = jwt.Claims.Any(c =>
+                                ( c.Type == "role" ||
+                                 c.Type == "roles" ||
+                                 c.Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/role" )
+                                && c.Value == "Admin");
+
+        }
+
+        Http.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        var query = $"api/reports/filter?Rajoni={filter.Rajoni}&LlojiPajisjes={filter.LlojiPajisjes}&Aplikacioni={filter.Aplikacioni}&StartDate={filter.StartDate:yyyy-MM-dd}&EndDate={filter.EndDate:yyyy-MM-dd}";
+
+        actionStats = await Http.GetFromJsonAsync<List<ActionStatModel>>(query);
+
+        if (actionStats != null && actionStats.Any())
+        {
+            chartsNeedUpdate = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task UpdateCharts()
+    {
+        if (actionStats is null || !actionStats.Any())
+            return;
+
+        // Bar Chart
+        if (barChartDevice is not null)
+        {
+            var devices = actionStats
+                .GroupBy(a => a.LlojiPajisjes)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            await barChartDevice.Clear();
+            await barChartDevice.AddLabelsDatasetsAndUpdate(
+                devices.Keys.ToArray(),
+                new BarChartDataset<int>
+                {
+                    Label = "Numri i Veprimeve",
+                    Data = devices.Values.ToList()
+                }
+            );
+        }
+
+        // Pie Chart
+        if (pieChartRegion is not null)
+        {
+            var regions = actionStats
+                .GroupBy(a => a.Rajoni)
+                .ToDictionary(g => g.Key, g => (double) g.Count());
+
+            await pieChartRegion.Clear();
+            await pieChartRegion.AddLabelsDatasetsAndUpdate(
+                regions.Keys.ToArray(),
+                new PieChartDataset<double>
+                {
+                    Label = "Perqindja e veprimeve",
+                    Data = regions.Values.ToList()
+                }
+            );
+        }
+    }
+
+    public class ActionStatModel
+    {
+        public string LlojiPajisjes { get; set; }
+        public string Rajoni { get; set; }
+        public string Aplikacioni { get; set; }
+        public DateTime DataOra { get; set; }
+        public string UserName { get; set; }  
+    }
+
+
+    public class FilterModel
+    {
+        public string Rajoni { get; set; }
+        public string LlojiPajisjes { get; set; }
+        public string Aplikacioni { get; set; }
+        public DateTime StartDate { get; set; } = DateTime.Now.AddDays(-7);
+        public DateTime EndDate { get; set; } = DateTime.Now;
+    }
+}

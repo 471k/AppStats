@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AppStats.Api/AppStats.Server.csproj" />
+  <Project Path="AppStats.Blazor/AppStats.Client.csproj" />
+</Solution>

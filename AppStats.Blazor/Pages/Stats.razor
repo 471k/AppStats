@@ -1,0 +1,72 @@
+﻿@page "/stats"
+@using AppStats.Client.Models
+@using Blazored.LocalStorage
+@inject HttpClient Http
+@inject ILocalStorageService LocalStorage
+
+<h3>Add Action Statistics</h3>
+
+<EditForm Model="newStat" OnValidSubmit="AddStat">
+    <InputSelect @bind-Value="newStat.LlojiPajisjes" class="form-control">
+        <option value="">--Select Device--</option>
+        <option>PC</option>
+        <option>Mobile</option>
+        <option>Tablet</option>
+    </InputSelect>
+
+    <InputSelect @bind-Value="newStat.Rajoni" class="form-control mt-2">
+        <option value="">--Select Region--</option>
+        <option>Europe</option>
+        <option>Asia</option>
+        <option>America</option>
+    </InputSelect>
+
+    <InputText @bind-Value="newStat.Aplikacioni" placeholder="Application" class="form-control mt-2" />
+
+    <InputDate @bind-Value="newStat.DataOra" class="form-control mt-2" />
+
+    <button class="btn btn-success mt-2">Add</button>
+</EditForm>
+
+<h4 class="mt-4">Your Statistics</h4>
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Device</th>
+            <th>Region</th>
+            <th>App</th>
+            <th>Date</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var stat in stats)
+        {
+            <tr>
+                <td>@stat.LlojiPajisjes</td>
+                <td>@stat.Rajoni</td>
+                <td>@stat.Aplikacioni</td>
+                <td>@stat.DataOra</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private ActionStatDto newStat = new();
+    private List<ActionStatDto> stats = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await LocalStorage.GetItemAsync<string>("authToken");
+        Http.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        stats = await Http.GetFromJsonAsync<List<ActionStatDto>>("api/actions");
+    }
+
+    private async Task AddStat()
+    {
+        await Http.PostAsJsonAsync("api/actions", newStat);
+        stats = await Http.GetFromJsonAsync<List<ActionStatDto>>("api/actions");
+    }
+}

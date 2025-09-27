@@ -1,0 +1,159 @@
+﻿@page "/login"
+@using Blazored.LocalStorage
+@inject HttpClient Http
+@inject ILocalStorageService LocalStorage
+@inject NavigationManager Navigation
+@inject JwtAuthenticationStateProvider AuthStateProvider
+
+
+<h3>Login / Register</h3>
+
+<div class="row">
+
+
+    @* Login *@
+    <div class="col-md-6">
+        <EditForm Model="loginModel" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="mb-3">
+                <label class="form-label">Username</label>
+                <InputText class="form-control" @bind-Value="loginModel.Username" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Password</label>
+                <InputText type="password" class="form-control" @bind-Value="loginModel.Password" />
+            </div>
+            <button type="submit" class="btn btn-primary">Login</button>
+        </EditForm>
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="text-danger mt-2">@errorMessage</div>
+        }
+    </div>
+
+
+    @* Register *@
+    <div class="col-md-6">
+        <EditForm Model="registerModel" OnValidSubmit="HandleRegister">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="mb-3">
+                <label class="form-label">Emri</label>
+                <InputText class="form-control" @bind-Value="registerModel.Emri" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Username</label>
+                <InputText class="form-control" @bind-Value="registerModel.Username" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Email</label>
+                <InputText type="email" class="form-control" @bind-Value="registerModel.Email" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Datelindja</label>
+                <InputDate class="form-control" @bind-Value="registerModel.Datelindja" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Password</label>
+                <InputText type="password" class="form-control" @bind-Value="registerModel.Password" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Role</label>
+                <InputSelect class="form-control" @bind-Value="registerModel.Roli">
+                    <option value="">select role</option>
+                    <option value="Admin">Admin</option>
+                    <option value="User">User</option>
+                </InputSelect>
+            </div>
+
+            <button type="submit" class="btn btn-success">Register</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private LoginModel loginModel = new();
+    private RegisterModel registerModel = new();
+    private string errorMessage;
+
+    private async Task HandleLogin()
+    {
+        errorMessage = "";
+        var response = await Http.PostAsJsonAsync("api/auth/login", loginModel);
+        if (response.IsSuccessStatusCode)
+        {
+            var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
+            await LocalStorage.SetItemAsync("authToken", result.Token);
+            AuthStateProvider.NotifyUserAuthentication(result.Token);
+            Navigation.NavigateTo("/stats");
+        }
+        else
+        {
+            errorMessage = "Invalid username or password.";
+        }
+    }
+
+
+    private async Task HandleRegister()
+    {
+        errorMessage = "";
+
+        var response = await Http.PostAsJsonAsync("api/auth/register", registerModel);
+
+        if (response.IsSuccessStatusCode)
+        {
+            loginModel.Username = registerModel.Username;
+            loginModel.Password = registerModel.Password;
+            await HandleLogin();
+        }
+        else
+        {
+            try
+            {
+                var errorJson = await response.Content.ReadAsStringAsync();
+
+                if (!string.IsNullOrWhiteSpace(errorJson))
+                {
+                    errorMessage = errorJson;
+                }
+                else
+                {
+                    errorMessage = "Registration failed.";
+                }
+            }
+            catch
+            {
+                errorMessage = "Registration failed (unable to read server error).";
+            }
+        }
+    }
+
+
+
+    public class LoginModel
+    {
+        public string Username { get; set; }
+        public string Password { get; set; }
+    }
+
+    public class RegisterModel
+    {
+        public string Emri { get; set; }
+        public string Username { get; set; }
+        public string Email { get; set; }
+        public string Password { get; set; }
+        public DateTime Datelindja { get; set; }
+        public string Roli { get; set; } 
+    }
+
+    public class LoginResponse
+    {
+        public string Token { get; set; }
+    }
+}
